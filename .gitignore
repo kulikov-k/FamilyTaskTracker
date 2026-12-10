@@ -1,0 +1,12 @@
+*.iml
+.gradle/
+build/
+.idea/
+.DS_Store
+captures/
+.externalNativeBuild/
+.cxx/
+local.properties
+
+# Реальный конфиг Firebase — не должен попадать в публичный репозиторий.
+app/google-services.json

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Семейный трекер дел</string>
+    <string name="reminder_channel_name">Напоминания о делах</string>
+    <string name="reminder_channel_description">Уведомления о том, что пора выполнить дело</string>
+</resources>
