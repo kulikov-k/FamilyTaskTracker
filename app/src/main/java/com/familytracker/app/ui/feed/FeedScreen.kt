@@ -1,5 +1,6 @@
 package com.familytracker.app.ui.feed
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,10 +11,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.Button
@@ -37,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,6 +51,7 @@ import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.familytracker.app.data.model.Status
 import com.familytracker.app.reminders.ReminderScheduler
 import com.familytracker.app.ui.common.FirestoreErrorBanner
 
@@ -121,6 +128,77 @@ private fun GroupFilterDropdown(
     }
 }
 
+/**
+ * Выпадающий мультифильтр по статусам (включая «Выполнено» из архива).
+ */
+@Composable
+private fun StatusFilterDropdown(
+    statuses: List<Status>,
+    selectedStatusIds: Set<String>,
+    onToggle: (String) -> Unit,
+    onClear: () -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val selectedNames = statuses.filter { it.id in selectedStatusIds }.map { it.name }
+    val label = when (selectedNames.size) {
+        0 -> "Все статусы"
+        1 -> selectedNames.first()
+        else -> "Статусы (${selectedNames.size})"
+    }
+
+    Box {
+        FilterChip(
+            selected = selectedStatusIds.isNotEmpty(),
+            onClick = { expanded = true },
+            label = {
+                Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            },
+            trailingIcon = {
+                Icon(
+                    imageVector = Icons.Filled.ArrowDropDown,
+                    contentDescription = "Выбрать статусы",
+                )
+            },
+        )
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.widthIn(min = 200.dp, max = 320.dp),
+        ) {
+            statuses.forEach { status ->
+                DropdownMenuItem(
+                    text = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(parseStatusColor(status.colorHex)),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(status.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    },
+                    onClick = { onToggle(status.id) },
+                    leadingIcon = {
+                        Checkbox(
+                            checked = status.id in selectedStatusIds,
+                            onCheckedChange = null,
+                        )
+                    },
+                )
+            }
+            if (selectedStatusIds.isNotEmpty()) {
+                HorizontalDivider()
+                DropdownMenuItem(
+                    text = { Text("Сбросить") },
+                    onClick = { onClear() },
+                )
+            }
+        }
+    }
+}
+
 @Composable
 fun FeedScreen(
     onOpenTask: (String) -> Unit,
@@ -167,28 +245,36 @@ fun FeedScreen(
                 }
             }
         }
-        if (state.allGroups.isNotEmpty() || state.allAuthors.size > 1) {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (state.allGroups.isNotEmpty()) {
-                    item(key = "group_filter_menu") {
-                        GroupFilterDropdown(
-                            groups = state.allGroups,
-                            selectedGroups = state.groupFilters,
-                            onToggle = viewModel::toggleGroupFilter,
-                            onClear = viewModel::clearGroupFilters,
-                        )
-                    }
-                }
-                items(state.allAuthors) { author ->
-                    FilterChip(
-                        selected = state.authorFilter == author,
-                        onClick = { viewModel.setAuthorFilter(if (state.authorFilter == author) null else author) },
-                        label = { Text(author) },
+        LazyRow(
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 0.dp, bottom = 0.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (state.allGroups.isNotEmpty()) {
+                item(key = "group_filter_menu") {
+                    GroupFilterDropdown(
+                        groups = state.allGroups,
+                        selectedGroups = state.groupFilters,
+                        onToggle = viewModel::toggleGroupFilter,
+                        onClear = viewModel::clearGroupFilters,
                     )
                 }
+            }
+            if (state.availableStatuses.isNotEmpty()) {
+                item(key = "status_filter_menu") {
+                    StatusFilterDropdown(
+                        statuses = state.availableStatuses,
+                        selectedStatusIds = state.statusFilters,
+                        onToggle = viewModel::toggleStatusFilter,
+                        onClear = viewModel::clearStatusFilters,
+                    )
+                }
+            }
+            item(key = "personal_filter_chip") {
+                FilterChip(
+                    selected = state.personalOnly,
+                    onClick = viewModel::togglePersonalOnly,
+                    label = { Text("Личные") },
+                )
             }
         }
 
@@ -201,7 +287,16 @@ fun FeedScreen(
                 style = MaterialTheme.typography.bodyMedium,
             )
         } else {
-            LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
+            val listState = rememberLazyListState()
+            LaunchedEffect(state.newTasksByAuthor.keys, state.doneTasksByActor.keys) {
+                if (state.newTasksByAuthor.isNotEmpty() || state.doneTasksByActor.isNotEmpty()) {
+                    listState.animateScrollToItem(0)
+                }
+            }
+            LazyColumn(
+                state = listState,
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 0.dp, bottom = 4.dp),
+            ) {
                 state.newTasksByAuthor.forEach { (author, newTasks) ->
                     item(key = "new_$author") {
                         Card(

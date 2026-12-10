@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.familytracker.app.data.model.Status
 import com.familytracker.app.data.model.Task
+import com.familytracker.app.data.model.TaskStatus
 import com.familytracker.app.data.remote.AuthRepository
 import com.familytracker.app.data.remote.StatusRepository
 import com.familytracker.app.data.remote.TaskRepository
@@ -18,11 +19,11 @@ import kotlinx.coroutines.launch
 data class FeedUiState(
     val groupedTasks: Map<String, List<Task>> = emptyMap(),
     val allGroups: List<String> = emptyList(),
-    val allAuthors: List<String> = emptyList(),
     // Выбранные группы: пустое множество — без фильтра, иначе показываем дела
     // из любой из отмеченных групп (мультивыбор в выпадающем меню).
     val groupFilters: Set<String> = emptySet(),
-    val authorFilter: String? = null,
+    val statusFilters: Set<String> = emptySet(),
+    val personalOnly: Boolean = false,
     val recurringActiveTasks: List<Task> = emptyList(),
     val availableStatuses: List<Status> = emptyList(),
     // Дела, созданные другим пользователем и ещё не "принятые" (см. блок
@@ -48,7 +49,8 @@ class FeedViewModel(
 ) : ViewModel() {
 
     private val groupFilters = MutableStateFlow<Set<String>>(emptySet())
-    private val authorFilter = MutableStateFlow<String?>(null)
+    private val statusFilters = MutableStateFlow<Set<String>>(emptySet())
+    private val personalOnly = MutableStateFlow(false)
     private val errorMessage = MutableStateFlow<String?>(null)
 
     // Ошибки слушателя Firestore (например, "нужен индекс") иначе падают как
@@ -62,15 +64,18 @@ class FeedViewModel(
     private val archivedTasks = taskRepository.archivedTasksFlow().catch { emit(emptyList()) }
     private val statuses = statusRepository.statusesFlow().catch { emit(emptyList()) }
     private val activeAndArchived = combine(activeTasks, archivedTasks) { active, archived -> active to archived }
+    private val groupAndStatusFilters = combine(groupFilters, statusFilters) { groups, statuses -> groups to statuses }
 
     val uiState: StateFlow<FeedUiState> = combine(
         activeAndArchived,
-        groupFilters,
-        authorFilter,
+        groupAndStatusFilters,
+        personalOnly,
         errorMessage,
         statuses,
-    ) { (tasks, archived), groupSelection, author, error, statusList ->
+    ) { (rawTasks, rawArchived), (groupSelection, statusSelection), onlyPersonal, error, statusList ->
         val myUid = authRepository.currentUser?.uid
+        val tasks = rawTasks.filter { !it.personal || it.createdBy == myUid }
+        val archived = rawArchived.filter { !it.personal || it.createdBy == myUid }
         val statusById = statusList.associateBy { it.id }
         fun isDoneStatus(t: Task) = statusById[t.statusId]?.isDone == true
         fun isUnacknowledgedOtherChange(t: Task) =
@@ -127,9 +132,13 @@ class FeedViewModel(
             }
         val restTasks = afterDone.filterNot { it.id in pinnedIds }
 
-        val filtered = restTasks.filter { task ->
+        val includeDoneFromArchive = statusSelection.any { statusById[it]?.isDone == true }
+        val pool = if (includeDoneFromArchive) restTasks + archived else restTasks
+
+        val filtered = pool.filter { task ->
             (groupSelection.isEmpty() || task.group in groupSelection) &&
-                (author == null || task.createdByName == author)
+                (statusSelection.isEmpty() || task.statusId in statusSelection || (includeDoneFromArchive && task.status == TaskStatus.DONE)) &&
+                (!onlyPersonal || task.personal)
         }
         val sorted = filtered.sortedWith(
             compareByDescending<Task> { it.isOverdue }.thenBy { it.dueAtMillis ?: Long.MAX_VALUE }
@@ -137,9 +146,9 @@ class FeedViewModel(
         FeedUiState(
             groupedTasks = sorted.groupBy { it.group.ifBlank { "Без группы" } },
             allGroups = tasks.map { it.group }.filter { it.isNotBlank() }.distinct().sorted(),
-            allAuthors = tasks.map { it.createdByName }.filter { it.isNotBlank() }.distinct().sorted(),
             groupFilters = groupSelection,
-            authorFilter = author,
+            statusFilters = statusSelection,
+            personalOnly = onlyPersonal,
             recurringActiveTasks = tasks.filter { it.isRecurring },
             availableStatuses = statusList,
             newTasksByAuthor = newTasks.groupBy { it.createdByName.ifBlank { "Коллега" } },
@@ -175,8 +184,19 @@ class FeedViewModel(
         groupFilters.value = emptySet()
     }
 
-    fun setAuthorFilter(author: String?) {
-        authorFilter.value = author
+    /** Отметить/снять статус в мультифильтре (пустое множество = без фильтра). */
+    fun toggleStatusFilter(statusId: String) {
+        statusFilters.value = statusFilters.value.let { current ->
+            if (statusId in current) current - statusId else current + statusId
+        }
+    }
+
+    fun clearStatusFilters() {
+        statusFilters.value = emptySet()
+    }
+
+    fun togglePersonalOnly() {
+        personalOnly.value = !personalOnly.value
     }
 
     fun setStatus(task: Task, status: Status) {

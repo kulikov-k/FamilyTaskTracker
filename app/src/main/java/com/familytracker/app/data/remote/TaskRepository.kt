@@ -60,6 +60,7 @@ class TaskRepository(
         statusName: String = "",
         statusColor: String = "",
         important: Boolean = false,
+        personal: Boolean = false,
     ): Task {
         val id = UUID.randomUUID().toString()
         val task = Task(
@@ -81,6 +82,7 @@ class TaskRepository(
             statusColor = statusColor,
             acknowledged = false,
             important = important,
+            personal = personal,
         )
         tasks.document(id).set(task).await()
         return task

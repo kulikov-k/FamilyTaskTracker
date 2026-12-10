@@ -146,6 +146,20 @@ fun EditTaskScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text(text = "Личное дело", modifier = Modifier.weight(1f))
+            Switch(checked = state.personal, onCheckedChange = viewModel::setPersonal)
+        }
+        if (state.personal) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Видно только вам, второй пользователь его не увидит",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         Spacer(modifier = Modifier.height(16.dp))
 
         DictionaryDropdown(

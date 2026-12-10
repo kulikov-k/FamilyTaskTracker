@@ -103,6 +103,7 @@ data class Task(
     var previousStatusColor: String = "",
     var acknowledged: Boolean = true,
     var important: Boolean = false,
+    var personal: Boolean = false,
     var lastStatusChangeByUid: String = "",
     var lastStatusChangeByName: String = "",
     var statusChangeAcknowledged: Boolean = true,

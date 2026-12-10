@@ -28,6 +28,7 @@ data class EditTaskUiState(
     val group: String = "",
     val notes: String = "",
     val important: Boolean = false,
+    val personal: Boolean = false,
     val isRecurring: Boolean = false,
     val recurrenceAmount: Int = 1,
     val recurrenceUnit: RecurrenceUnit = RecurrenceUnit.DAY,
@@ -99,6 +100,7 @@ class EditTaskViewModel(
                 group = task.group,
                 notes = task.notes,
                 important = task.important,
+                personal = task.personal,
                 isRecurring = task.isRecurring,
                 recurrenceAmount = task.recurrence?.amount ?: 1,
                 recurrenceUnit = task.recurrence?.unit ?: RecurrenceUnit.DAY,
@@ -121,6 +123,7 @@ class EditTaskViewModel(
     fun setGroup(value: String) = update { it.copy(group = value, error = null) }
     fun setNotes(value: String) = update { it.copy(notes = value) }
     fun setImportant(value: Boolean) = update { it.copy(important = value) }
+    fun setPersonal(value: Boolean) = update { it.copy(personal = value) }
     fun setRecurring(value: Boolean) = update { it.copy(isRecurring = value) }
     fun setRecurrenceAmount(value: Int) = update { it.copy(recurrenceAmount = value.coerceIn(1, 365)) }
     fun setRecurrenceUnit(value: RecurrenceUnit) = update { it.copy(recurrenceUnit = value) }
@@ -231,6 +234,7 @@ class EditTaskViewModel(
                         statusName = resolvedStatus?.name ?: "",
                         statusColor = resolvedStatus?.colorHex ?: "",
                         important = state.important,
+                        personal = state.personal,
                     )
                     if (state.relatedEnabled) {
                         val linkedChild = when (state.relatedMode) {
@@ -252,6 +256,7 @@ class EditTaskViewModel(
                         group = groupName,
                         notes = state.notes.trim(),
                         important = state.important,
+                        personal = state.personal,
                         recurrence = recurrence,
                         dueAtMillis = dueAtMillis,
                         recurringChainId = chainId,
