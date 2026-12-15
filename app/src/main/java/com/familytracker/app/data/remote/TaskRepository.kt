@@ -168,6 +168,7 @@ class TaskRepository(
         if (recurrence != null) {
             tasks.document(task.id).set(
                 task.copy(
+                    status = TaskStatus.DONE,
                     statusId = newStatus.id,
                     statusName = newStatus.name,
                     statusColor = newStatus.colorHex,
@@ -251,16 +252,20 @@ class TaskRepository(
         ).await()
     }
 
-    /** Возвращает периодичному делу статус, который был до отметки "Выполнено". */
+    /** Возвращает периодичному делу статус, который был до отметки "Выполнено", и возвращает его из архива в активную ленту. */
     suspend fun revertDoneStatus(task: Task) {
         tasks.document(task.id).set(
             task.copy(
+                status = TaskStatus.ACTIVE,
                 statusId = task.previousStatusId,
                 statusName = task.previousStatusName,
                 statusColor = task.previousStatusColor,
                 previousStatusId = null,
                 previousStatusName = "",
                 previousStatusColor = "",
+                completedBy = null,
+                completedByName = null,
+                completedAtMillis = null,
             )
         ).await()
     }

@@ -25,6 +25,7 @@ data class FeedUiState(
     val statusFilters: Set<String> = emptySet(),
     val personalOnly: Boolean = false,
     val recurringActiveTasks: List<Task> = emptyList(),
+    val recurringDoneCandidates: List<Task> = emptyList(),
     val availableStatuses: List<Status> = emptyList(),
     // Дела, созданные другим пользователем и ещё не "принятые" (см. блок
     // наверху ленты) — сгруппированы по имени автора.
@@ -150,6 +151,7 @@ class FeedViewModel(
             statusFilters = statusSelection,
             personalOnly = onlyPersonal,
             recurringActiveTasks = tasks.filter { it.isRecurring },
+            recurringDoneCandidates = (tasks + archived).filter { it.isRecurring && it.previousStatusId != null },
             availableStatuses = statusList,
             newTasksByAuthor = newTasks.groupBy { it.createdByName.ifBlank { "Коллега" } },
             pinnedTasks = pinnedOrdered,
@@ -166,8 +168,8 @@ class FeedViewModel(
         // каждом открытии ленты — как и остальные напоминания в приложении).
         viewModelScope.launch {
             uiState.collect { state ->
-                if (state.recurringActiveTasks.isNotEmpty()) {
-                    runCatching { taskRepository.revertApproachingDoneStatuses(state.recurringActiveTasks) }
+                if (state.recurringDoneCandidates.isNotEmpty()) {
+                    runCatching { taskRepository.revertApproachingDoneStatuses(state.recurringDoneCandidates) }
                 }
             }
         }
